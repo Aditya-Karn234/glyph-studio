@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Glyph Studio · Lyrics sync</title>
+<meta name="description" content="Turn a video into word art where the words follow the lyrics or subtitles: load an SRT, VTT or LRC file, or paste text and tap along to time it. Line, word-by-word and karaoke display, exported as an MP4 with sound.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="sync.css">
+</head>
+<body>
+<header><h1><b>Glyph</b> Studio <span class="sub">Lyrics sync</span></h1><p>Words that follow the lyrics or subtitles of your video.</p><nav class="nav"><a href="index.html" class="navlink">← Back to Studio</a></nav></header>
+
+<main class="app">
+<section>
+  <div class="stage" id="stage"><div class="view" id="view"><canvas id="out" aria-label="Rendered glyph art"></canvas><canvas id="cmp" class="hide" aria-hidden="true"></canvas><div id="cmpLine" class="hide"></div></div></div>
+  <div class="vbar" id="vbar">
+    <button class="btn" id="playBtn">Pause</button>
+    <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Video position">
+    <span class="meta" id="vtime" style="padding:0">0:00</span>
+  </div>
+  <div class="tapbar hide" id="tapBar">
+    <p class="tapnext" id="tapNext"></p>
+    <button class="tap" id="tapBtn">Tap</button>
+    <div class="btns"><button class="btn ghost" id="tapUndo">Undo</button><button class="btn ghost" id="tapStop">Finish</button></div>
+    <p class="hint">Tap (or press Space) as each <span id="tapUnit">line</span> starts.</p>
+  </div>
+  <div class="under">
+    <button class="btn ghost" id="fitBtn" aria-pressed="true">Fit to screen</button>
+    <button class="btn ghost" id="cmpBtn" aria-pressed="false">Compare</button>
+    <input type="range" id="split" min="0" max="100" value="50" class="hide" aria-label="Compare split position">
+  </div>
+  <div class="meta" id="meta"></div>
+  <p class="meta" id="status" role="status" style="color:var(--o)"></p>
+</section>
+
+<aside class="panel">
+  <div class="grp" style="--c:var(--y)">
+    <h2><i></i>Source</h2>
+    <div class="btns">
+      <label class="btn" for="file" style="display:inline-flex;align-items:center">Open video</label>
+      <input type="file" id="file" accept="video/*" class="hide">
+      <button class="btn ghost" id="resetBtn">Reset settings</button>
+    </div>
+    <p class="hint">Or drop a video on the preview.</p>
+  </div>
+
+  <div class="grp" style="--c:var(--g)">
+    <h2><i></i>Lyrics or subtitles</h2>
+    <textarea id="tx" rows="6" placeholder="Paste lyrics or subtitles here.&#10;&#10;Timed: SRT, VTT or LRC ([00:12.40] There's a lady…)&#10;Not timed: one line per row, then use Tap to sync." aria-label="Lyrics or subtitles"></textarea>
+    <div class="btns" style="margin-top:8px">
+      <label class="btn ghost" for="txFile" style="display:inline-flex;align-items:center">Open .srt .vtt .lrc .txt</label>
+      <input type="file" id="txFile" accept=".srt,.vtt,.lrc,.txt,text/plain" class="hide">
+      <button class="btn ghost" id="txClear">Clear</button>
+    </div>
+    <p class="hint" id="txInfo"></p>
+    <div class="row2"><span>Show</span><div class="chips" id="dmodes"></div></div>
+    <p class="hint" id="dHint"></p>
+    <div class="row"><span>Timing shift</span><input type="range" id="offset" min="-3" max="3" step="0.05" value="0" style="accent-color:var(--g)"><output id="offsetO">0.00 s</output></div>
+    <div class="row2"><span>Tap each</span><select id="tapUnitSel"><option value="line">Line</option><option value="word">Word</option></select></div>
+    <div class="btns"><button class="btn" id="tapStart" style="--c:var(--g)">Tap to sync</button></div>
+    <ol class="cues" id="cues"></ol>
+    <div class="btns" style="margin-top:8px"><button class="btn ghost" id="srtBtn">Save .srt</button><button class="btn ghost" id="lrcBtn">Save .lrc</button></div>
+  </div>
+
+  <div class="grp" style="--c:var(--p)">
+    <h2><i></i>Style</h2>
+    <div class="chips" id="modes"></div>
+    <div class="row2" id="charsRow"><span>Characters</span><select id="chars">
+      <option value="shape">Shape-matched (sharpest)</option>
+      <option value="smooth">Smooth ramp</option>
+      <option value="simple">Simple ( .:-=+*#%@)</option>
+      <option value="blocks">Shade blocks (░▒▓█)</option>
+      <option value="custom">Custom…</option></select></div>
+    <div class="row2 hide" id="customRow"><span>Your ramp</span><input type="text" id="custom" value=" .oO@" aria-label="Custom character ramp"></div>
+    <div class="row2 hide" id="wordRow"><span>Before lyrics</span><input type="text" id="word" value="HELLO" maxlength="40" aria-label="Text shown before the first line"></div>
+    <div class="row2 hide" id="ditherRow"><span>Dots</span><select id="dither">
+      <option value="auto">Auto</option><option value="diffuse">Smooth (error diffusion)</option><option value="ordered">Stable pattern</option><option value="off">Hard threshold</option></select></div>
+    <div class="row2" id="colorRow"><span>Colour</span><select id="colorMode">
+      <option value="full">Full colour</option><option value="green">Terminal green</option>
+      <option value="amber">Amber</option><option value="mono">Black and white</option><option value="custom">Custom tint</option></select></div>
+    <div class="row2 hide" id="tintRow"><span>Tint</span><input type="color" id="tint" value="#ff4f9a" style="height:40px;width:100%;border:0;background:none"></div>
+    <div class="row2" id="bgRow"><span>Background</span><div class="chips" id="bgs"></div></div>
+  </div>
+
+  <div class="grp" style="--c:var(--o)">
+    <h2><i></i>Look</h2>
+    <div class="chips" id="looks"></div>
+    <p class="hint" id="lookHint"></p>
+    <details id="fine">
+      <summary>Fine-tune</summary>
+      <label class="ck"><input type="checkbox" id="autoLv"> Auto levels</label>
+      <label class="ck"><input type="checkbox" id="autoExp"> Auto exposure</label>
+      <div class="row"><span>Exposure</span><input type="range" id="exposure" min="-100" max="100"><output></output></div>
+      <div class="row"><span>Shadows</span><input type="range" id="shadows" min="0" max="100"><output></output></div>
+      <div class="row"><span>Highlights</span><input type="range" id="highlights" min="0" max="100"><output></output></div>
+      <div class="row"><span>Local contrast</span><input type="range" id="local" min="0" max="100"><output></output></div>
+      <div class="row"><span>Sharpen</span><input type="range" id="sharpen" min="0" max="100"><output></output></div>
+      <div class="row"><span>Contrast</span><input type="range" id="contrast" min="-100" max="100"><output></output></div>
+      <div class="row"><span>Saturation</span><input type="range" id="sat" min="0" max="250"><output></output></div>
+      <div class="row"><span>Glyph glow</span><input type="range" id="lift" min="0" max="100"><output></output></div>
+      <div class="row"><span>Outlines</span><input type="range" id="edge" min="0" max="100"><output></output></div>
+      <div class="row"><span>Backdrop</span><input type="range" id="glow" min="0" max="100"><output></output></div>
+    </details>
+  </div>
+
+  <div class="grp" style="--c:var(--g)">
+    <h2><i></i>Detail</h2>
+    <label class="ck"><input type="checkbox" id="auto"> Auto detail for this screen</label>
+    <div class="row"><span>Columns</span><input type="range" id="cols" min="24" max="640"><output id="colsO"></output></div>
+    <p class="hint" id="autoHint"></p>
+    <label class="ck hide" id="stabRow"><input type="checkbox" id="stabilise"> Steady video (less shimmer)</label>
+  </div>
+
+  <div class="grp" style="--c:var(--v)">
+    <h2><i></i>Export</h2>
+    <div class="row2"><span>Size</span><select id="expRes">
+      <option value="screen">Same as screen</option><option value="1920">1080p</option><option value="3840">4K</option></select></div>
+    <div class="row2"><span>Detail</span><select id="expDetail">
+      <option value="scale">Scale with size</option><option value="same">Same as preview</option></select></div>
+    <div class="btns">
+      <button class="btn" id="pngBtn">Save PNG</button>
+      <button class="btn ghost" id="copyBtn">Copy text</button>
+      <button class="btn ghost" id="txtBtn">Save .txt</button>
+      <button class="btn ghost" id="htmlBtn">Save .html</button>
+      <button class="btn ghost" id="jsonBtn">Save settings</button>
+    </div>
+    <div class="hide" id="vidBtns" style="margin-top:8px">
+      <label class="ck"><input type="checkbox" id="sound"> Include sound</label>
+      <div class="btns">
+        <button class="btn" id="recBtn" style="--c:var(--p)">Export video</button>
+        <button class="btn hide" id="saveVid" style="--c:var(--g)">Save video</button>
+      </div>
+      <p class="hint">Renders every frame exactly like the preview, then saves a standard MP4 that plays in your gallery and WhatsApp. Takes a little longer than the clip.</p>
+    </div>
+      </div>
+</aside>
+</main>
+<video id="vid" class="hide" muted playsinline loop></video>
+
+
+<script src="engine.js"></script>
+<script src="sync.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+h1 .sub{font-size:.55em;font-weight:600;color:var(--g);letter-spacing:0;margin-left:6px;vertical-align:middle}
+textarea{width:100%;min-height:120px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:8px 10px;font:14px/1.45 "JetBrains Mono",monospace;resize:vertical}
+.cues{list-style:none;margin:10px 0 0;padding:0;max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.cues:empty{display:none}
+.cues li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:4px 6px;border-bottom:1px solid var(--line);font-size:14px}
+.cues li:last-child{border:0}
+.cues li.on{background:color-mix(in srgb,var(--g) 18%,transparent)}
+.cues li.on .cx{font-weight:600}
+.cues .ct{font:12px "JetBrains Mono",monospace;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 8px;min-height:36px;cursor:pointer;color:var(--ink)}
+.cues .ct:disabled{opacity:.5;cursor:default}
+.cues .cx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cues .nudge{display:flex;gap:4px}
+.cues .nudge button{width:36px;height:36px;border-radius:8px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-size:18px;line-height:1}
+.tapbar{margin-top:10px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--panel);display:grid;gap:10px;justify-items:center;text-align:center}
+.tapnext{margin:0;font-size:15px;min-height:1.5em}
+.tapnext b{color:var(--g)}
+.tap{width:min(100%,360px);height:110px;border-radius:18px;border:0;background:var(--g);color:#17141c;font:700 28px Sora,system-ui,sans-serif;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.tap.hit{animation:hit .18s ease-out}
+@keyframes hit{from{transform:scale(.94);filter:brightness(1.25)}to{transform:none;filter:none}}

@@ -24,6 +24,18 @@ Open `index.html`, then drop in a photo or video.
 - **Compare:** drag the slider to see the original photo next to the glyph version.
 - **Export:** saves PNG, text or HTML. With **Scale with size** selected, a 4K export uses more columns, not just bigger characters. **Save settings** writes a `glyph-settings.json` file that `glyph.py` can use.
 
+## Lyrics sync
+
+Open `sync.html` (on the live site: `/sync`). It makes word art whose text follows the lyrics or subtitles of your video.
+
+- **Timed text:** load or paste an `.srt`, `.vtt` or `.lrc` file. Enhanced LRC word times (`<00:12.40>word`) are used too.
+- **Plain text:** paste one line per row, press **Tap to sync**, and tap (or press Space) as each line or word starts. Finishing early keeps the rest; tap again to continue.
+- **Show:** **Line** (the whole line fills the picture), **Word by word**, or **Karaoke** (the line fills the picture and the current word lights up).
+- Fix timing with **Timing shift** (whole video) or **−** and **+** (one line). **Save .srt** and **Save .lrc** keep your timings.
+- **Export video** renders every frame with the right text and saves an MP4 with sound.
+
+Both pages share `engine.js`, `app.js` and `style.css`. `sync.js` and `sync.css` belong to the sync page only.
+
 ## Command line
 
 ```
