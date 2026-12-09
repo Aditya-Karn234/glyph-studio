@@ -119,9 +119,9 @@
     let wi = 0;
     for (let i = 0; i < c.words.length; i++) if (c.words[i].t <= tt) wi = i;
     const w = c.words[wi];
-    if (st.dmode === 'word' && w) return { word: w.text, hi: null };
-    if (st.dmode === 'karaoke' && w) return { word: c.text, hi: [w.c0, w.n] };
-    return { word: c.text, hi: null };
+    if (st.dmode === 'word' && w) return { word: w.text, hi: null, lineAge: tt - w.t };
+    if (st.dmode === 'karaoke' && w) return { word: c.text, hi: [w.c0, w.n], lineAge: tt - c.start };
+    return { word: c.text, hi: null, lineAge: tt - c.start };
   }
 
   window.GLYPH_PAGE = {
@@ -181,7 +181,7 @@
   }
   function startTap() {
     const vid = GlyphApp.video;
-    if (!GlyphApp.isVideo) { GlyphApp.status('Open a video first.'); return; }
+    if (!GlyphApp.isVideo) { GlyphApp.status('Open a video, or a photo and a song, first.'); return; }
     if (!cues.length) { GlyphApp.status('Paste the lyrics first, one line per row.'); return; }
     targets = [];
     let from = cues.findIndex(c => c.start === null);

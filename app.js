@@ -13,21 +13,25 @@ const LOOKS={
 const LOOK_HINT={natural:'Balanced, true to the photo.',punchy:'More contrast, colour and crisper outlines.',night:'Lifts dark scenes and tames bright lights.',soft:'Gentle and painterly.',custom:'Custom settings.'};
 const TONE=Object.keys(LOOKS.natural);
 const DEF={mode:"vword",chars:"shape",custom:" .oO@",word:"HELLO",colorMode:"full",tint:"#ff4f9a",bg:"dark",look:"natural",...LOOKS.natural,
-  auto:true,cols:200,dither:"auto",stabilise:true,expRes:"1920",expDetail:"scale",sound:true};
+  auto:true,cols:200,dither:"auto",stabilise:true,expRes:"1920",expDetail:"scale",sound:true,
+  trip:false,tFlow:60,tMelt:35,tTrail:45,tPulse:60,tGlow:60};
 let S={...DEF};
 try{Object.assign(S,JSON.parse(localStorage.getItem(STORE)||'{}'))}catch(e){}
 if(!MODES.some(([k])=>k===S.mode))S.mode='vword';
 let src=null,isVideo=false,grid=null,dirty=true,newFrame=false,recording=false,lastRec=null,fit=true,comparing=false;
 let recW=0,recH=0,recCols=0,exporting=false,cancelExp=false,curFile=null;
+let still=null;               // photo + song: the photo is the picture, the <video> element only plays the song
+let env=null,envFor=null;     // music envelope (bass and loudness, 30 per second) for the Trip effects
+const PV={},XV={};            // trail memory for the preview and for exports
 const E=createEngine();
 
 /* ---------- UI wiring ---------- */
 $('modes').innerHTML=MODES.map(([k,l])=>`<button class="chip" data-m="${k}">${l}</button>`).join('');
 $('bgs').innerHTML=[["dark","Dark"],["light","Light"]].map(([k,l])=>`<button class="chip" data-b="${k}">${l}</button>`).join('');
 $('looks').innerHTML=[["natural","Natural"],["punchy","Punchy"],["night","Night"],["soft","Soft"]].map(([k,l])=>`<button class="chip" data-l="${k}">${l}</button>`).join('');
-const ranges=['cols','exposure','shadows','highlights','local','sharpen','contrast','sat','lift','edge','glow'];
+const ranges=['cols','exposure','shadows','highlights','local','sharpen','contrast','sat','lift','edge','glow','tFlow','tMelt','tTrail','tPulse','tGlow'];
 const texts=['chars','custom','word','colorMode','tint','expRes','expDetail','dither'];
-const checks=['auto','autoLv','autoExp','stabilise','sound'];
+const checks=['auto','autoLv','autoExp','stabilise','sound','trip'];
 function syncUI(){
   document.querySelectorAll('#modes .chip').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===S.mode));
   document.querySelectorAll('#bgs .chip').forEach(b=>b.setAttribute('aria-pressed',b.dataset.b===S.bg));
@@ -43,14 +47,16 @@ function syncUI(){
   $('colorRow').classList.toggle('hide',pix);$('bgRow').classList.toggle('hide',pix);
   $('tintRow').classList.toggle('hide',pix||S.colorMode!=='custom');
   $('cols').disabled=S.auto||recording||exporting;
-  $('stabRow').classList.toggle('hide',!isVideo);
+  $('stabRow').classList.toggle('hide',!isVideo||!!still);
+  $('tripBody').classList.toggle('hide',!S.trip);$('tGlowRow').classList.toggle('hide',!HOOK.frameText);
+  $('songLbl').classList.toggle('hide',isVideo&&!still);
   stage.classList.toggle('light',S.bg==='light'&&!pix);
   $('fitBtn').setAttribute('aria-pressed',fit);$('fitBtn').textContent=fit?'Fit to screen':'Full width';
   $('cmpBtn').setAttribute('aria-pressed',comparing);$('split').classList.toggle('hide',!comparing);
   $('cmp').classList.toggle('hide',!comparing);$('cmpLine').classList.toggle('hide',!comparing);
 }
 function save(){try{localStorage.setItem(STORE,JSON.stringify(S))}catch(e){}}
-function changed(){syncUI();save();dirty=true}
+function changed(){syncUI();save();dirty=true;needEnv()}
 $('modes').onclick=e=>{const b=e.target.closest('[data-m]');if(b){S.mode=b.dataset.m;changed()}};
 $('bgs').onclick=e=>{const b=e.target.closest('[data-b]');if(b){S.bg=b.dataset.b;changed()}};
 $('looks').onclick=e=>{const b=e.target.closest('[data-l]');if(b){S.look=b.dataset.l;Object.assign(S,LOOKS[S.look]);changed()}};
@@ -189,7 +195,7 @@ onmessage=e=>{const m=e.data;
 }catch(e){worker=null}
 let shownCount=0;window.__glyph={get worker(){return !!worker},get shown(){return shownCount}};
 window.GlyphApp={get S(){return S},get video(){return vid},get isVideo(){return isVideo},get exporting(){return exporting},redraw(){dirty=true},status:t=>status(t),saveFile:(n,d)=>saveFile(n,d)};
-const resetTemporal=()=>{E.reset();TS=null;pool.forEach(w=>w.postMessage({reset:true}))};
+const resetTemporal=()=>{E.reset();TS=null;PV.prev=null;pool.forEach(w=>w.postMessage({reset:true}))};
 
 /* ---------- sizing ---------- */
 function cellPx(mode,dpr){return mode==='vword'?Math.max(8,4.2*dpr):mode==='braille'?Math.max(4.5,2.5*dpr):mode==='half'||mode==='quad'?Math.max(3,1.6*dpr):Math.max(6,3.6*dpr)}
@@ -200,7 +206,7 @@ function layout(ar){
   return {dpr,cssW:w,pxW:Math.round(w*dpr)};
 }
 const rowsFor=(cols,ar)=>Math.max(1,Math.round(cols*ar*CELL_AR));
-function srcSize(){return isVideo?[vid.videoWidth,vid.videoHeight]:[src.width,src.height]}
+function srcSize(){return isVideo&&!still?[vid.videoWidth,vid.videoHeight]:[src.naturalWidth||src.width,src.naturalHeight||src.height]}
 function expSize(ar,pxW){
   const L=S.expRes==='screen'?Math.max(pxW,Math.round(pxW*ar)):+S.expRes;
   return ar>1?[Math.round(L/ar),L]:[L,Math.round(L*ar)];
@@ -212,8 +218,29 @@ function expCols(cols,W,pxW){
 /* page-thread pixel grab (fallback and exports) */
 const samp=document.createElement('canvas'),sctx=samp.getContext('2d',{willReadFrequently:true});
 function grab(w,h){samp.width=w;samp.height=h;sctx.imageSmoothingEnabled=true;sctx.imageSmoothingQuality='high';sctx.drawImage(src,0,0,w,h);return sctx.getImageData(0,0,w,h).data}
-function frameS(t){const o=isVideo&&HOOK.frameText?HOOK.frameText(t):null;return o?{...S,...o}:{...S}}
-function buildNow(cols,rows,video){ensureAtlas();E.setSettings(frameS(vid.currentTime));const [w,h]=E.dims(S.mode,cols,rows);return E.build(cols,rows,grab(w,h),{video})}
+const clock=()=>isVideo?vid.currentTime:performance.now()/1000;
+function frameS(t){const o=isVideo&&HOOK.frameText?HOOK.frameText(t):null,s=o?{...S,...o}:{...S};
+  if(S.trip){s.time=t;
+    if(env&&isVideo){const k=Math.min(env.bass.length-1,Math.max(0,Math.floor(t*env.fps)));s.bass=env.bass[k];s.level=env.level[k]}
+    else{s.bass=.35+.35*Math.sin(t*2.4);s.level=.5}}       // no music: a slow breath
+  return s}
+function buildNow(cols,rows,video,snap){ensureAtlas();E.setSettings(snap||frameS(clock()));const [w,h]=E.dims(S.mode,cols,rows);return E.build(cols,rows,grab(w,h),{video})}
+
+/* ---------- music analysis: bass and loudness envelopes, so effects react the same in preview and export ---------- */
+function needEnv(){if(S.trip&&curFile&&isVideo&&envFor!==curFile)analyseAudio(curFile)}
+async function analyseAudio(f){
+  envFor=f;env=null;
+  try{const sr=11025,ab=await new OfflineAudioContext(1,1,sr).decodeAudioData(await f.arrayBuffer());if(envFor!==f)return;
+    const n=ab.length,ch=ab.numberOfChannels,fps=30,hop=Math.round(sr/fps),N=Math.ceil(n/hop),bass=new Float32Array(N),level=new Float32Array(N);
+    const c0=ab.getChannelData(0),c1=ch>1?ab.getChannelData(1):c0,a=Math.exp(-2*Math.PI*140/sr);let lp=0;
+    for(let k=0;k<N;k++){let sb=0,sl=0;const e=Math.min(n,(k+1)*hop);
+      for(let j=k*hop;j<e;j++){const x=(c0[j]+c1[j])*.5;lp=x+(lp-x)*a;sb+=lp*lp;sl+=x*x}
+      const m=Math.max(1,e-k*hop);bass[k]=Math.sqrt(sb/m);level[k]=Math.sqrt(sl/m)}
+    const norm=A=>{const t=[...A].sort((x,y)=>x-y)[Math.floor(A.length*.97)]||1;let p=0;
+      for(let k=0;k<A.length;k++){let v=Math.min(1,A[k]/t);v=Math.max(v,p*.86);A[k]=v;p=v}};  // fast attack, quick release
+    norm(bass);norm(level);env={fps,bass,level};dirty=true}
+  catch(e){if(envFor===f)env=null}
+}
 
 /* ---------- render loop ---------- */
 let screenCols=0,screenPx=0;
@@ -227,13 +254,14 @@ function render(){
   ensureAtlas();
   if(worker){
     if(workerAtlas!==AT.ver){pool.forEach(w=>w.postMessage({atlas:AT.data}));workerAtlas=AT.ver}
-    const [w,h]=E.dims(S.mode,cols,rows),id=++jobId,snap=frameS(vid.currentTime),video=isVideo;inflight++;jobs.set(id,job);
-    createImageBitmap(isVideo?vid:(srcPrev||src),{resizeWidth:w,resizeHeight:h,resizeQuality:'high'}).then(bmp=>{
+    const [w,h]=E.dims(S.mode,cols,rows),id=++jobId,snap=frameS(clock()),video=isVideo;job.snap=snap;inflight++;jobs.set(id,job);
+    createImageBitmap(isVideo&&!still?vid:(srcPrev||src),{resizeWidth:w,resizeHeight:h,resizeQuality:'high'}).then(bmp=>{
       const tone=video&&snap.stabilise&&TS?{...TS}:null;pool[rr++%pool.length].postMessage({job:{id,S:snap,cols,rows,bmp,video,tone,noTemporal:pool.length>1}},[bmp])}).catch(()=>{inflight--;jobs.delete(id);
-      try{show(buildNow(cols,rows,video),job)}catch(e){setTimeout(()=>{dirty=true},50)}});
-  }else{show(buildNow(cols,rows,isVideo),job)}
+      try{show(buildNow(cols,rows,video,snap),job)}catch(e){setTimeout(()=>{dirty=true},50)}});
+  }else{job.snap=frameS(clock());show(buildNow(cols,rows,isVideo,job.snap),job)}
 }
 function show(G,job){
+  if(job.snap&&job.snap.trip){E.setSettings(job.snap);E.fx(G,PV)}else PV.prev=null;
   grid=G;shownCount++;
   if(isVideo&&G.stats){const r=G.stats;TS=TS?{lo:TS.lo+(r.lo-TS.lo)*.12,hi:TS.hi+(r.hi-TS.hi)*.12,g:TS.g+(r.g-TS.g)*.12}:{...r}}R.draw(G,job.W,job.H);const ms=performance.now()-job.t0;
   if(comparing&&!recording){cmp.style.width=out.style.width;cmp.style.height=out.style.height;cmp.width=job.W;cmp.height=job.H;
@@ -244,6 +272,7 @@ function show(G,job){
   $('meta').innerHTML=`<span><b>${G.cols}×${G.rows}</b> cells</span><span><b>${job.W}×${job.H}</b> px</span><span><b>${+job.dpr.toFixed(2)}×</b> screen</span><span><b>${ms.toFixed(0)} ms</b> per frame</span>`;
 }
 function loop(){
+  if(src&&!exporting&&((S.trip&&!isVideo)||(still&&!vid.paused)))dirty=true;     // effects and photo + song keep moving
   if(src&&!exporting&&(dirty||(isVideo&&newFrame))&&inflight<Math.max(2,pool.length+1)){dirty=false;newFrame=false;render();if(isVideo)updTime()}
   requestAnimationFrame(loop);
 }
@@ -266,12 +295,26 @@ function shrink(img,L){const w=img.naturalWidth||img.width,h=img.naturalHeight||
   const c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(img,0,0,c.width,c.height);return c}
 function frameHook(){if(vid.requestVideoFrameCallback){const cb=()=>{newFrame=true;vid.requestVideoFrameCallback(cb)};vid.requestVideoFrameCallback(cb)}}
 setInterval(()=>{if(isVideo&&!vid.paused&&!vid.requestVideoFrameCallback)newFrame=true},33);
-function useImage(img){isVideo=false;vid.pause();src=img;srcPrev=shrink(img,2400);resetTemporal();$('vbar').classList.remove('on');$('vidBtns').classList.add('hide');changed()}
+function useImage(img){isVideo=false;still=null;env=null;envFor=null;vid.pause();src=img;srcPrev=shrink(img,2400);resetTemporal();$('vbar').classList.remove('on');$('vidBtns').classList.add('hide');changed()}
+/* photo + song: keep the photo as the picture and play the song through the <video> element */
+function openSong(f){
+  if(!f)return;
+  if(isVideo&&!still){status('Songs go with photos. Open a photo first, then add a song.');return}
+  if(!src){status('Open a photo first, then add a song.');return}
+  status('');still=still||src;src=still;curFile=f;env=null;envFor=null;
+  vid.src=URL.createObjectURL(f);vid.loop=true;vid.muted=false;
+  vid.onloadeddata=()=>{isVideo=true;resetTemporal();vid.play().catch(()=>{});$('vbar').classList.add('on');$('vidBtns').classList.remove('hide');$('playBtn').textContent='Pause';changed();
+    status(`Song added (${fmt(vid.duration)}). Export video makes a video as long as the song.`)};
+  vid.onerror=()=>status('This audio file could not be played in your browser. Try an MP3 or M4A file.');
+}
+$('song').onchange=e=>{openSong(e.target.files[0]);e.target.value=''};
 function openFile(f){
-  if(!f)return;status('');curFile=f;const url=URL.createObjectURL(f);
+  if(!f)return;
+  if(f.type.startsWith('audio/')||/\.(mp3|m4a|aac|wav|ogg|opus|flac)$/i.test(f.name)){openSong(f);return}
+  status('');curFile=f;still=null;env=null;envFor=null;const url=URL.createObjectURL(f);
   if(f.type.startsWith('video/')||/\.(mp4|mov|webm|m4v)$/i.test(f.name)){
     vid.src=url;vid.loop=true;
-    vid.onloadeddata=()=>{isVideo=true;src=vid;resetTemporal();vid.play().catch(()=>{});$('vbar').classList.add('on');$('vidBtns').classList.remove('hide');$('playBtn').textContent='Pause';frameHook();changed()};
+    vid.onloadeddata=()=>{isVideo=true;src=vid;vid.muted=true;resetTemporal();vid.play().catch(()=>{});$('vbar').classList.add('on');$('vidBtns').classList.remove('hide');$('playBtn').textContent='Pause';frameHook();changed()};
     vid.onerror=()=>status('This video format could not be played in your browser. Try an MP4 (H.264) file.');
   }else if(f.type.startsWith('image/')||/\.(jpe?g|png|webp|gif|avif)$/i.test(f.name)){
     const im=new Image();im.onload=()=>useImage(im);im.onerror=()=>status(/hei[cf]/i.test(f.type+f.name)?'HEIC photos cannot be opened in this browser. Export the photo as JPG first.':'That image could not be opened. Try a JPG or PNG.');im.src=url;
@@ -300,7 +343,7 @@ $('pngBtn').onclick=()=>{
   status(`Rendering ${W}×${H} PNG with ${cols} columns…`);
   setTimeout(()=>{
     if(!expCv){expCv=document.createElement('canvas');RX=makeGL(expCv)||make2D(expCv)}
-    RX.draw(buildNow(cols,rowsFor(cols,ar),false),W,H);
+    const snap=frameS(clock()),G=buildNow(cols,rowsFor(cols,ar),false,snap);if(snap.trip)E.fx(G,null);RX.draw(G,W,H);
     expCv.toBlob(b=>b&&saveFile('glyph-art.png',b),'image/png')},30);
 };
 $('txtBtn').onclick=()=>{if(grid)saveFile('glyph-art.txt',asText())};
@@ -343,15 +386,30 @@ async function exportVideo(){
   for(const c of['avc1.640033','avc1.4d0033','avc1.42e033','avc1.640028','avc1.42e028']){try{if((await VideoEncoder.isConfigSupported({codec:c,width:W,height:H,bitrate:br,framerate:fps})).supported){codec=c;break}}catch(e){}}
   if(!codec)throw new Error('no H.264 encoder');
   status('Preparing video export…');
-  const {Muxer,ArrayBufferTarget}=await import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/+esm');
+  const {Muxer,StreamTarget}=await import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/+esm');
   let ab=null,acfg=null;
   if(S.sound&&curFile&&window.AudioEncoder){try{
     ab=await new OfflineAudioContext(2,1,48000).decodeAudioData(await curFile.arrayBuffer());
     acfg={codec:'mp4a.40.2',sampleRate:ab.sampleRate,numberOfChannels:Math.min(2,ab.numberOfChannels),bitrate:160000};
     if(!(await AudioEncoder.isConfigSupported(acfg)).supported){ab=null;acfg=null}}catch(e){ab=null;acfg=null}}
-  const target=new ArrayBufferTarget();
-  const muxer=new Muxer({target,video:{codec:'avc',width:W,height:H,frameRate:fps},audio:acfg?{codec:'aac',numberOfChannels:acfg.numberOfChannels,sampleRate:acfg.sampleRate}:undefined,fastStart:'in-memory',firstTimestampBehavior:'offset'});
+  /* stream the MP4 out in pieces (blobs) instead of one growing buffer, so long videos fit in memory.
+     Only the first bytes are kept raw: at the end the muxer goes back and fills in the size of the media box there */
+  const head=[],blobs=[];let pend=[],pendN=0,end=0;
+  const flushPend=()=>{if(pendN){blobs.push(new Blob(pend));pend=[];pendN=0}};
+  const target=new StreamTarget({onData:(data,pos)=>{
+    if(pos===end){if(pos<1048576)head.push({pos,data:data.slice()});else{pend.push(data.slice());pendN+=data.byteLength;if(pendN>16777216)flushPend()}end+=data.byteLength;return}
+    for(const h of head){const a=Math.max(pos,h.pos),b=Math.min(pos+data.byteLength,h.pos+h.data.byteLength);if(a<b)h.data.set(data.subarray(a-pos,b-pos),a-h.pos)}
+    if(pos+data.byteLength>end){const extra=data.subarray(Math.max(0,end-pos));pend.push(extra.slice());pendN+=extra.byteLength;end+=extra.byteLength}}});
+  const muxer=new Muxer({target,video:{codec:'avc',width:W,height:H,frameRate:fps},audio:acfg?{codec:'aac',numberOfChannels:acfg.numberOfChannels,sampleRate:acfg.sampleRate}:undefined,fastStart:false,firstTimestampBehavior:'offset'});
   let encErr=null;
+  /* the soundtrack goes in first (it is small), then the decoded audio is released before the frames are rendered */
+  if(acfg){status('Adding sound…');
+    const aenc=new AudioEncoder({output:(c,m)=>muxer.addAudioChunk(c,m),error:e=>{encErr=e}});aenc.configure(acfg);
+    const ch=acfg.numberOfChannels,sr=ab.sampleRate,total=Math.min(ab.length,Math.round(vid.duration*sr)),chans=[...Array(ch)].map((_,k)=>ab.getChannelData(k));
+    for(let o=0;o<total;o+=4096){const n=Math.min(4096,total-o),buf=new Float32Array(n*ch);for(let k=0;k<ch;k++)buf.set(chans[k].subarray(o,o+n),k*n);
+      const ad=new AudioData({format:'f32-planar',sampleRate:sr,numberOfFrames:n,numberOfChannels:ch,timestamp:Math.round(o*1e6/sr),data:buf});aenc.encode(ad);ad.close();
+      if(aenc.encodeQueueSize>64)await new Promise(r=>setTimeout(r,0))}
+    await aenc.flush();aenc.close();ab=null;if(encErr)throw encErr}
   const venc=new VideoEncoder({output:(c,m)=>muxer.addVideoChunk(c,m),error:e=>{encErr=e}});
   venc.configure({codec,width:W,height:H,bitrate:br,framerate:fps});
   const back=vid.currentTime;exporting=true;cancelExp=false;vid.pause();syncUI();
@@ -359,7 +417,7 @@ async function exportVideo(){
   try{
     if(!expCv){expCv=document.createElement('canvas');RX=makeGL(expCv)||make2D(expCv)}
     ensureAtlas();E.setSettings({...S});E.reset();
-    const [gw,gh]=E.dims(S.mode,cols,rows);let tone=null;const t0=performance.now(),step=!!vid.requestVideoFrameCallback;
+    const [gw,gh]=E.dims(S.mode,cols,rows);let tone=null;const t0=performance.now(),step=!!vid.requestVideoFrameCallback&&!still;XV.prev=null;
     vid.loop=false;vid.muted=true;vid.playbackRate=1;await seekTo(0);
     let last=-1,base=null,i=0,ts=0,stalls=0;
     for(let k=0;;k++){
@@ -369,9 +427,10 @@ async function exportVideo(){
           const nx=Math.max(0,last)+1/fps;if(nx>=vid.duration-.01)break;stalls++;await seekTo(nx);mt=nx}
         else stalls=0;
         if(mt<=last)continue;last=mt;if(base===null)base=mt;ts=Math.round((mt-base)*1e6)}
-      else{if(k>=N)break;await seekTo(Math.min(vid.duration-.001,(k+.5)/fps));ts=Math.round(k*1e6/fps)}
+      else{if(k>=N)break;if(!still)await seekTo(Math.min(vid.duration-.001,(k+.5)/fps));ts=Math.round(k*1e6/fps)}
       E.setSettings(frameS(step?last:ts/1e6));
       const G=E.build(cols,rows,grab(gw,gh),{video:true,tone:S.mode==='vword'?tone:null});
+      if(S.trip)E.fx(G,XV);
       if(G.stats){const r=G.stats;tone=tone&&S.stabilise?{lo:tone.lo+(r.lo-tone.lo)*.12,hi:tone.hi+(r.hi-tone.hi)*.12,g:tone.g+(r.g-tone.g)*.12}:{...r}}
       RX.draw(G,W,H);
       const fr=new VideoFrame(expCv,{timestamp:ts,duration:Math.round(1e6/fps)});
@@ -381,19 +440,13 @@ async function exportVideo(){
     }
     if(cancelExp){venc.close();status('Export cancelled.');return}
     await venc.flush();if(encErr)throw encErr;venc.close();
-    if(acfg){status('Adding sound…');
-      const aenc=new AudioEncoder({output:(c,m)=>muxer.addAudioChunk(c,m),error:e=>{encErr=e}});aenc.configure(acfg);
-      const ch=acfg.numberOfChannels,sr=ab.sampleRate,total=Math.min(ab.length,Math.round((ts/1e6+1/fps)*sr+(base||0)*sr)),chans=[...Array(ch)].map((_,k)=>ab.getChannelData(k));
-      for(let o=0;o<total;o+=4096){const n=Math.min(4096,total-o),buf=new Float32Array(n*ch);for(let k=0;k<ch;k++)buf.set(chans[k].subarray(o,o+n),k*n);
-        const ad=new AudioData({format:'f32-planar',sampleRate:sr,numberOfFrames:n,numberOfChannels:ch,timestamp:Math.round(o*1e6/sr),data:buf});aenc.encode(ad);ad.close()}
-      await aenc.flush();aenc.close();if(encErr)throw encErr}
-    muxer.finalize();
-    lastRec={blob:new Blob([target.buffer],{type:'video/mp4'}),ext:'mp4'};
+    muxer.finalize();flushPend();
+    lastRec={blob:new Blob(head.map(h=>h.data).concat(blobs),{type:'video/mp4'}),ext:'mp4'};
     $('saveVid').classList.remove('hide');
     status(`Video ready: ${W}×${H}, ${i} frames, ${(lastRec.blob.size/1048576).toFixed(1)} MB MP4${acfg?' with sound':S.sound?' (sound could not be added in this browser)':''}. Tap Save video.`);
   }finally{
     exporting=false;$('recBtn').textContent='Export video';E.reset();resetTemporal();
-    vid.currentTime=back;vid.loop=true;vid.play().catch(()=>{});syncUI();dirty=true;
+    vid.currentTime=back;vid.loop=true;if(still)vid.muted=false;vid.play().catch(()=>{});syncUI();dirty=true;
   }
 }
 function realtimeRecord(){

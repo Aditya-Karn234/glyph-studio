@@ -23,6 +23,8 @@ Open `index.html`, then drop in a photo or video.
 - **Look:** start with **Natural**. Use **Night** for dark or backlit shots, **Punchy** for more contrast and colour, and **Soft** for a painterly result. Open **Fine-tune** to adjust individual settings.
 - **Compare:** drag the slider to see the original photo next to the glyph version.
 - **Export:** saves PNG, text or HTML. With **Scale with size** selected, a 4K export uses more columns, not just bigger characters. **Save settings** writes a `glyph-settings.json` file that `glyph.py` can use.
+- **Trip:** turn on **Psychedelic effects** for colour that flows in rainbow waves, a picture that breathes and melts, fading trails, and a pulse that follows the bass of the music. Each effect has its own slider. The music is analysed once when it loads, so the exported video reacts exactly like the preview.
+- **Photo + song:** open a photo, then **Add a song** (MP3, M4A, WAV…). **Export video** makes a video as long as the song, with the song as its sound.
 
 ## Lyrics sync
 
@@ -32,6 +34,8 @@ Open `sync.html` (on the live site: `/sync`). It makes word art whose text follo
 - **Plain text:** paste one line per row, press **Tap to sync**, and tap (or press Space) as each line or word starts. Finishing early keeps the rest; tap again to continue.
 - **Show:** **Line** (the whole line fills the picture), **Word by word**, or **Karaoke** (the line fills the picture and the current word lights up).
 - Fix timing with **Timing shift** (whole video) or **−** and **+** (one line). **Save .srt** and **Save .lrc** keep your timings.
+- With **Psychedelic effects** on, **Lyric glow** makes each new line flash and the sung word (in Karaoke) shine white.
+- Works with a photo too: open a photo, **Add a song**, and load the lyrics.
 - **Export video** renders every frame with the right text and saves an MP4 with sound.
 
 Both pages share `engine.js`, `app.js` and `style.css`. `sync.js` and `sync.css` belong to the sync page only.

@@ -40,11 +40,13 @@
   <div class="grp" style="--c:var(--y)">
     <h2><i></i>Source</h2>
     <div class="btns">
-      <label class="btn" for="file" style="display:inline-flex;align-items:center">Open video</label>
-      <input type="file" id="file" accept="video/*" class="hide">
+      <label class="btn" for="file" style="display:inline-flex;align-items:center">Open video or photo</label>
+      <input type="file" id="file" accept="video/*,image/*" class="hide">
+      <label class="btn ghost" for="song" id="songLbl" style="display:inline-flex;align-items:center">Add a song</label>
+      <input type="file" id="song" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.flac" class="hide">
       <button class="btn ghost" id="resetBtn">Reset settings</button>
     </div>
-    <p class="hint">Or drop a video on the preview.</p>
+    <p class="hint">Or drop a file on the preview. With a photo, add a song: the video lasts as long as the song.</p>
   </div>
 
   <div class="grp" style="--c:var(--g)">
@@ -104,6 +106,19 @@
       <div class="row"><span>Outlines</span><input type="range" id="edge" min="0" max="100"><output></output></div>
       <div class="row"><span>Backdrop</span><input type="range" id="glow" min="0" max="100"><output></output></div>
     </details>
+  </div>
+
+  <div class="grp" style="--c:var(--p)">
+    <h2><i></i>Trip</h2>
+    <label class="ck"><input type="checkbox" id="trip"> Psychedelic effects</label>
+    <div id="tripBody">
+      <div class="row"><span>Colour flow</span><input type="range" id="tFlow" min="0" max="100"><output></output></div>
+      <div class="row"><span>Melt</span><input type="range" id="tMelt" min="0" max="100"><output></output></div>
+      <div class="row"><span>Trails</span><input type="range" id="tTrail" min="0" max="100"><output></output></div>
+      <div class="row"><span>Music pulse</span><input type="range" id="tPulse" min="0" max="100"><output></output></div>
+      <div class="row" id="tGlowRow"><span>Lyric glow</span><input type="range" id="tGlow" min="0" max="100"><output></output></div>
+      <p class="hint">Colours flow in waves, the picture breathes and melts, and everything pulses with the bass. Works in the preview and in exported videos.</p>
+    </div>
   </div>
 
   <div class="grp" style="--c:var(--g)">
