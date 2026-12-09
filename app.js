@@ -334,7 +334,7 @@ $('recBtn').onclick=()=>{
 function seekTo(t){return new Promise(res=>{vid.addEventListener('seeked',()=>res(),{once:true});vid.currentTime=t})}
 /* play forward to the next decoded frame and hold it there: no seeking, so long keyframe gaps cost nothing */
 function stepFrame(){return new Promise(res=>{let done=false;const fin=v=>{if(!done){done=true;vid.removeEventListener('ended',onEnd);clearTimeout(to);res(v)}};
-  const onEnd=()=>fin(null),to=setTimeout(()=>{vid.pause();fin(vid.duration-vid.currentTime<.15?null:-1)},3000);vid.addEventListener('ended',onEnd);
+  const onEnd=()=>fin(null),to=setTimeout(()=>{vid.pause();fin(vid.duration-vid.currentTime<.15?null:-1)},1500);vid.addEventListener('ended',onEnd);
   vid.requestVideoFrameCallback((now,md)=>{vid.pause();fin(md.mediaTime)});vid.play().catch(()=>fin(null))})}
 async function exportVideo(){
   const [sw,sh]=srcSize(),ar=sh/sw;let [W,H]=expSize(ar,screenPx);W&=~1;H&=~1;
@@ -364,7 +364,11 @@ async function exportVideo(){
     let last=-1,base=null,i=0,ts=0,stalls=0;
     for(let k=0;;k++){
       if(cancelExp||encErr)break;
-      if(step){const mt=await stepFrame();if(mt===null)break;if(mt===-1){if(++stalls>8)break;continue}stalls=0;if(mt<=last)continue;last=mt;if(base===null)base=mt;ts=Math.round((mt-base)*1e6)}
+      if(step){let mt=stalls>=2?-1:await stepFrame();if(mt===null)break;
+        if(mt===-1){                 // playback stalled (e.g. the tab or window is hidden): seek frame by frame from here on
+          const nx=Math.max(0,last)+1/fps;if(nx>=vid.duration-.01)break;stalls++;await seekTo(nx);mt=nx}
+        else stalls=0;
+        if(mt<=last)continue;last=mt;if(base===null)base=mt;ts=Math.round((mt-base)*1e6)}
       else{if(k>=N)break;await seekTo(Math.min(vid.duration-.001,(k+.5)/fps));ts=Math.round(k*1e6/fps)}
       E.setSettings(frameS(step?last:ts/1e6));
       const G=E.build(cols,rows,grab(gw,gh),{video:true,tone:S.mode==='vword'?tone:null});
