@@ -41,6 +41,7 @@ Open `sync.html` (on the live site: `/sync`). It makes word art whose text follo
 - Fix timing with **Timing shift** (whole video) or **−** and **+** (one line). **Save .srt** and **Save .lrc** keep your timings.
 - With **Psychedelic effects** on, **Lyric glow** makes each new line flash and the sung word (in Karaoke) shine white.
 - **Between words** puts a space or a dot between the words, so the lyrics stay readable.
+- **Punctuation** is left out of the picture by default: thin marks like `,` `'` and `?` repeat down the picture as faint diagonal stripes. Choose **Keep** to show them.
 - **Big word** shows the word being sung, huge and glowing, in the middle or the lower third of the picture.
 - Works with a photo too: open a photo, **Add a song**, and load the lyrics.
 - **Export video** renders every frame with the right text and saves an MP4 with sound.

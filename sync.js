@@ -3,7 +3,7 @@
    Loaded before app.js: it registers hooks through window.GLYPH_PAGE, then wires its own panel once the page is ready. */
 (function () {
   const KEY = 'glyph-sync-transcript-v1';
-  const st = { raw: '', dmode: 'line', offset: 0, tapUnit: 'line', sep: 'space', big: 'centre' };
+  const st = { raw: '', dmode: 'line', offset: 0, tapUnit: 'line', sep: 'space', big: 'centre', punct: 'remove' };
   const SEP = { none: '', space: ' ', dot: '·' };
   try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
   const saveState = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
@@ -128,9 +128,16 @@
       if (!pw && k > 0 && timed[k - 1].until >= c.start - .05) { const pc = timed[k - 1]; pw = pc.words[pc.words.length - 1]; }
       if (pw && big.a < .3) { big.prev = pw.text; big.pa = big.a; }
     }
-    if (st.dmode === 'word' && w) return { word: w.text, hi: null, lineAge: tt - w.t, big };
-    if (st.dmode === 'karaoke' && w) return { word: c.text, wsep: sep, hi: [w.c0 + wi * sep.length, w.n], lineAge: tt - c.start, big };
-    return { word: c.text, wsep: sep, hi: null, lineAge: tt - c.start, big };
+    /* thin punctuation (, ' ? .) repeats down the picture as faint diagonal stripes, so by default the picture text leaves it out */
+    const strip = st.punct !== 'keep', bare = t => strip ? t.replace(/[^\p{L}\p{N}]/gu, '') : t;
+    if (st.dmode === 'word' && w) return { word: bare(w.text) || w.text, hi: null, lineAge: tt - w.t, big };
+    let text = c.text, hi = null;
+    if (strip) {
+      const parts = c.words.map(x => bare(x.text));
+      text = parts.filter(Boolean).join(' ');
+      if (st.dmode === 'karaoke' && w && parts[wi]) { let c0 = 0, k = 0; for (let i = 0; i < wi; i++) if (parts[i]) { c0 += [...parts[i]].length; k++; } hi = [c0 + k * sep.length, [...parts[wi]].length]; }
+    } else if (st.dmode === 'karaoke' && w) hi = [w.c0 + wi * sep.length, w.n];
+    return { word: text || c.text, wsep: sep, hi, lineAge: tt - c.start, big };
   }
 
   window.GLYPH_PAGE = {
@@ -265,7 +272,8 @@
     $('dmodes').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { st.dmode = b.dataset.d; saveState(); syncD(); GlyphApp.redraw(); } };
     $('offset').value = st.offset; $('offsetO').textContent = `${(+st.offset).toFixed(2)} s`;
     $('offset').oninput = () => { st.offset = +$('offset').value; $('offsetO').textContent = `${st.offset.toFixed(2)} s`; saveState(); GlyphApp.redraw(); };
-    $('sepSel').value = st.sep; $('bigSel').value = st.big;
+    $('sepSel').value = st.sep; $('bigSel').value = st.big; $('punctSel').value = st.punct;
+    $('punctSel').onchange = () => { st.punct = $('punctSel').value; saveState(); GlyphApp.redraw(); };
     $('sepSel').onchange = () => { st.sep = $('sepSel').value; saveState(); GlyphApp.redraw(); };
     $('bigSel').onchange = () => { st.big = $('bigSel').value; saveState(); GlyphApp.redraw(); };
     $('tapUnitSel').value = st.tapUnit;
