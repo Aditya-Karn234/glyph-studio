@@ -187,9 +187,11 @@ function createEngine(){
   function fx(G,st){
     if(!tripOn()){if(st)st.prev=null;G.gs=1;return G}
     const n=G.cols*G.rows,t=S.time||0,fl=(S.tFlow||0)/100,tr=(S.tTrail||0)/100,pu=(S.tPulse||0)/100,gl=(S.tGlow||0)/100;
-    const foc=(S.tFocus||0)/100,md=(S.tMood||0)/100*.55,MC=hsv(moodHue(S.mood==null?.5:S.mood));
+    const foc=(S.tFocus||0)/100,md=(S.tMood||0)/100*.55,mh=moodHue(S.mood==null?.5:S.mood),MC=hsv(mh),MC2=hsv((mh+.5)%1);
     /* what counts as the subject: the person found in the photo if there is one, otherwise the brighter parts of the picture */
     const sub=G.subj||G.lum,s0=G.subj?.2:.1,s1=G.subj?.5:.4;
+    /* with a person found, the background takes the opposite colours to the person, so a white T-shirt never melts into a white wall */
+    const sepK=G.subj&&foc>0?Math.min(1,foc*3):0;
     const bass=S.bass||0,kick=S.kick||0,lvl=S.level||0,light=S.bg==='light'&&G.kind<2,arrs=[G.fg,G.back].concat(G.bg?[G.bg]:[]);
     const spd=.04+.22*fl*(.6+.8*lvl),gain=1+pu*(bass*.45+kick*.9),flash=gl*Math.max(0,1-(S.lineAge==null?9:S.lineAge)/.9);
     const hi=S.hi&&G.wlen?S.hi:null,TAU=6.2832;
@@ -199,7 +201,8 @@ function createEngine(){
       let sj=1;if(sub&&foc>0){sj=(sub[i]/255-s0)/s1;sj=sj<0?0:sj>1?1:sj*sj*(3-2*sj)}   // 1 on the subject, 0 on the background
       const keep=1-foc+foc*sj,dimF=1-foc*(1-sj)*.88;
       const u=(i%G.cols)/G.cols,v=((i/G.cols)|0)/G.rows;
-      const th=fl>0?TAU*(t*spd+fl*(.55*Math.sin(u*3.1+t*.37)+.45*Math.sin(v*4.3-t*.29)+.35*Math.sin((u+v)*7-t*.8))+.3*pu*bass):0;
+      const off=.5*(1-sj)*sepK,th=fl>0?TAU*(t*spd+fl*(.55*Math.sin(u*3.1+t*.37)+.45*Math.sin(v*4.3-t*.29)+.35*Math.sin((u+v)*7-t*.8))+.3*pu*bass+off):0;
+      const mk=(1-sj)*sepK,mc0=MC[0]+(MC2[0]-MC[0])*mk,mc1=MC[1]+(MC2[1]-MC[1])*mk,mc2=MC[2]+(MC2[2]-MC[2])*mk;
       const c=Math.cos(th),s=Math.sin(th);
       const m00=.213+c*.787-s*.213,m01=.715-c*.715-s*.715,m02=.072-c*.072+s*.928,
             m10=.213-c*.213+s*.143,m11=.715+c*.285+s*.140,m12=.072-c*.072-s*.283,
@@ -210,7 +213,7 @@ function createEngine(){
         if(fl>0){const R=r*m00+g*m01+b*m02,Gg=r*m10+g*m11+b*m12,B=r*m20+g*m21+b*m22;r=R;g=Gg;b=B;
           const mx=Math.max(r,g,b),mn=Math.min(r,g,b),grey=mx>.02?1-(mx-mn)/mx:1,k=fl*.6*grey;   // paint colour into grey areas too
           r+=(rr*mx-r)*k;g+=(rg*mx-g)*k;b+=(rb*mx-b)*k}
-        if(md>0){const mx=Math.max(r,g,b);r+=(MC[0]*mx-r)*md;g+=(MC[1]*mx-g)*md;b+=(MC[2]*mx-b)*md}
+        if(md>0){const mx=Math.max(r,g,b);r+=(mc0*mx-r)*md;g+=(mc1*mx-g)*md;b+=(mc2*mx-b)*md}
         if(fl>0||md>0){   // colour changes hue only: keep each letter as bright as it was, so blues and purples do not darken the picture
           const y1=.2126*r+.7152*g+.0722*b,mx=Math.max(r,g,b);
           if(y1>1e-3&&mx>1e-3){const k=Math.min(y0/y1,1/mx);r*=k;g*=k;b*=k;const y2=y1*k;

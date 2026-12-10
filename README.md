@@ -24,7 +24,7 @@ Open `index.html`, then drop in a photo or video.
 - **Compare:** drag the slider to see the original photo next to the glyph version.
 - **Export:** saves PNG, text or HTML. With **Scale with size** selected, a 4K export uses more columns, not just bigger characters. **Save settings** writes a `glyph-settings.json` file that `glyph.py` can use.
 - **Trip:** turn on **Psychedelic effects** for colour that flows in rainbow waves, a picture that breathes and melts, fading trails, and a pulse that follows the bass of the music. Each effect has its own slider. The music is analysed once when it loads, so the exported video reacts exactly like the preview. More controls in the same group:
-  - **Subject focus** dims the background so the person stands out. In photos it finds the person automatically (MediaPipe, loaded the first time you use it); otherwise it follows the brighter parts.
+  - **Subject focus** dims the background so the person stands out. In photos it finds the person automatically (MediaPipe, loaded the first time you use it); otherwise it follows the brighter parts. With a person found, the background also takes the opposite colours to the person, so a white T-shirt never blends into a white wall. Low values (about 25) keep the background bright.
   - **Song colour** turns the picture cool blue and purple in quiet parts and warm orange and red when the song builds.
   - **Slow zoom** pushes in over the whole song. Click the picture to choose where it zooms to.
   - **Fly in at the start** scatters the letters and assembles the picture over the first two seconds.
