@@ -3,7 +3,8 @@
    Loaded before app.js: it registers hooks through window.GLYPH_PAGE, then wires its own panel once the page is ready. */
 (function () {
   const KEY = 'glyph-sync-transcript-v1';
-  const st = { raw: '', dmode: 'line', offset: 0, tapUnit: 'line' };
+  const st = { raw: '', dmode: 'line', offset: 0, tapUnit: 'line', sep: 'space', big: 'centre' };
+  const SEP = { none: '', space: ' ', dot: '·' };
   try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
   const saveState = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
 
@@ -118,16 +119,24 @@
     if (tt >= c.until) return null;                          // a blank stamp ended this line: instrumental gap
     let wi = 0;
     for (let i = 0; i < c.words.length; i++) if (c.words[i].t <= tt) wi = i;
-    const w = c.words[wi];
-    if (st.dmode === 'word' && w) return { word: w.text, hi: null, lineAge: tt - w.t };
-    if (st.dmode === 'karaoke' && w) return { word: c.text, hi: [w.c0, w.n], lineAge: tt - c.start };
-    return { word: c.text, hi: null, lineAge: tt - c.start };
+    const w = c.words[wi], sep = SEP[st.sep] ?? ' ';
+    // the big word: fades in as it is sung, the one before swells and fades out; the last word of a line fades after a while
+    let big = null;
+    if (st.big !== 'off' && w) {
+      big = { text: w.text, a: tt - w.t, pos: st.big, out: wi === c.words.length - 1 ? Math.max(0, tt - w.t - 1.6) : 0 };
+      let pw = wi > 0 ? c.words[wi - 1] : null;
+      if (!pw && k > 0 && timed[k - 1].until >= c.start - .05) { const pc = timed[k - 1]; pw = pc.words[pc.words.length - 1]; }
+      if (pw && big.a < .3) { big.prev = pw.text; big.pa = big.a; }
+    }
+    if (st.dmode === 'word' && w) return { word: w.text, hi: null, lineAge: tt - w.t, big };
+    if (st.dmode === 'karaoke' && w) return { word: c.text, wsep: sep, hi: [w.c0 + wi * sep.length, w.n], lineAge: tt - c.start, big };
+    return { word: c.text, wsep: sep, hi: null, lineAge: tt - c.start, big };
   }
 
   window.GLYPH_PAGE = {
     storageKey: 'glyph-sync-v1',
     modes: [['vword', 'Vivid word'], ['word', 'Word']],
-    hooks: { frameText, extraChars: () => cues.map(c => c.text).join('') }
+    hooks: { frameText, extraChars: () => cues.map(c => c.text).join('') + '·' }
   };
 
   /* ---------- panel ---------- */
@@ -256,6 +265,9 @@
     $('dmodes').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { st.dmode = b.dataset.d; saveState(); syncD(); GlyphApp.redraw(); } };
     $('offset').value = st.offset; $('offsetO').textContent = `${(+st.offset).toFixed(2)} s`;
     $('offset').oninput = () => { st.offset = +$('offset').value; $('offsetO').textContent = `${st.offset.toFixed(2)} s`; saveState(); GlyphApp.redraw(); };
+    $('sepSel').value = st.sep; $('bigSel').value = st.big;
+    $('sepSel').onchange = () => { st.sep = $('sepSel').value; saveState(); GlyphApp.redraw(); };
+    $('bigSel').onchange = () => { st.big = $('bigSel').value; saveState(); GlyphApp.redraw(); };
     $('tapUnitSel').value = st.tapUnit;
     $('tapUnitSel').onchange = () => { st.tapUnit = $('tapUnitSel').value; saveState(); };
     let deb = 0;

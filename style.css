@@ -21,7 +21,7 @@ header p{margin:0;color:var(--mute);font-size:15px}
 .stage.light{background:#fff}
 .view{position:relative;line-height:0}
 .view canvas{display:block}
-#cmp{position:absolute;inset:0;pointer-events:none}
+#cmp,#ovl{position:absolute;inset:0;pointer-events:none}
 #cmpLine{position:absolute;top:0;bottom:0;width:2px;background:var(--y);pointer-events:none;box-shadow:0 0 0 1px #0006}
 .stage.drag{outline:3px dashed var(--p);outline-offset:-8px}
 .meta{display:flex;flex-wrap:wrap;gap:6px 14px;font:13px/1.4 "JetBrains Mono",monospace;color:var(--mute);padding:8px 2px 0}

@@ -14,7 +14,7 @@
 
 <main class="app">
 <section>
-  <div class="stage" id="stage"><div class="view" id="view"><canvas id="out" aria-label="Rendered glyph art"></canvas><canvas id="cmp" class="hide" aria-hidden="true"></canvas><div id="cmpLine" class="hide"></div></div></div>
+  <div class="stage" id="stage"><div class="view" id="view"><canvas id="out" aria-label="Rendered glyph art"></canvas><canvas id="cmp" class="hide" aria-hidden="true"></canvas><canvas id="ovl" aria-hidden="true"></canvas><div id="cmpLine" class="hide"></div></div></div>
   <div class="vbar" id="vbar">
     <button class="btn" id="playBtn">Pause</button>
     <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Video position">
@@ -92,7 +92,11 @@
       <div class="row"><span>Trails</span><input type="range" id="tTrail" min="0" max="100"><output></output></div>
       <div class="row"><span>Music pulse</span><input type="range" id="tPulse" min="0" max="100"><output></output></div>
       <div class="row" id="tGlowRow"><span>Lyric glow</span><input type="range" id="tGlow" min="0" max="100"><output></output></div>
-      <p class="hint">Colours flow in waves, the picture breathes and melts, and everything pulses with the bass. Works in the preview and in exported videos.</p>
+      <div class="row"><span>Subject focus</span><input type="range" id="tFocus" min="0" max="100"><output></output></div>
+      <div class="row"><span>Song colour</span><input type="range" id="tMood" min="0" max="100"><output></output></div>
+      <div class="row"><span>Slow zoom</span><input type="range" id="tZoom" min="0" max="100"><output></output></div>
+      <label class="ck"><input type="checkbox" id="tReveal"> Fly in at the start</label>
+      <p class="hint">Colours flow in waves, the picture breathes and melts, and everything pulses with the drums. Subject focus dims the dark background so the person stands out. Song colour turns cool in quiet parts and warm when the song builds. Slow zoom pushes in over the whole song: click the picture to choose where.</p>
     </div>
   </div>
 
@@ -107,7 +111,9 @@
   <div class="grp" style="--c:var(--v)">
     <h2><i></i>Export</h2>
     <div class="row2"><span>Size</span><select id="expRes">
-      <option value="screen">Same as screen</option><option value="1920">1080p</option><option value="3840">4K</option></select></div>
+      <option value="screen">Same as screen</option><option value="1280">720p</option><option value="1920">1080p</option><option value="3840">4K</option></select></div>
+    <div class="row2"><span>Quality</span><select id="expQ">
+      <option value="balanced">Balanced</option><option value="small">Small file (phones, sharing)</option><option value="high">Best (large file)</option></select></div>
     <div class="row2"><span>Detail</span><select id="expDetail">
       <option value="scale">Scale with size</option><option value="same">Same as preview</option></select></div>
     <div class="btns">

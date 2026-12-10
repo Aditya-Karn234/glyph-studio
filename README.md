@@ -23,7 +23,12 @@ Open `index.html`, then drop in a photo or video.
 - **Look:** start with **Natural**. Use **Night** for dark or backlit shots, **Punchy** for more contrast and colour, and **Soft** for a painterly result. Open **Fine-tune** to adjust individual settings.
 - **Compare:** drag the slider to see the original photo next to the glyph version.
 - **Export:** saves PNG, text or HTML. With **Scale with size** selected, a 4K export uses more columns, not just bigger characters. **Save settings** writes a `glyph-settings.json` file that `glyph.py` can use.
-- **Trip:** turn on **Psychedelic effects** for colour that flows in rainbow waves, a picture that breathes and melts, fading trails, and a pulse that follows the bass of the music. Each effect has its own slider. The music is analysed once when it loads, so the exported video reacts exactly like the preview.
+- **Trip:** turn on **Psychedelic effects** for colour that flows in rainbow waves, a picture that breathes and melts, fading trails, and a pulse that follows the bass of the music. Each effect has its own slider. The music is analysed once when it loads, so the exported video reacts exactly like the preview. More controls in the same group:
+  - **Subject focus** dims the background so the person stands out. In photos it finds the person automatically (MediaPipe, loaded the first time you use it); otherwise it follows the brighter parts.
+  - **Song colour** turns the picture cool blue and purple in quiet parts and warm orange and red when the song builds.
+  - **Slow zoom** pushes in over the whole song. Click the picture to choose where it zooms to.
+  - **Fly in at the start** scatters the letters and assembles the picture over the first two seconds.
+- **Video size:** **Quality** sets the file size. **Small file** (24 fps, low bitrate) suits phones and sharing; **720p** under **Size** makes it smaller again.
 - **Photo + song:** open a photo, then **Add a song** (MP3, M4A, WAV…). **Export video** makes a video as long as the song, with the song as its sound.
 
 ## Lyrics sync
@@ -35,6 +40,8 @@ Open `sync.html` (on the live site: `/sync`). It makes word art whose text follo
 - **Show:** **Line** (the whole line fills the picture), **Word by word**, or **Karaoke** (the line fills the picture and the current word lights up).
 - Fix timing with **Timing shift** (whole video) or **−** and **+** (one line). **Save .srt** and **Save .lrc** keep your timings.
 - With **Psychedelic effects** on, **Lyric glow** makes each new line flash and the sung word (in Karaoke) shine white.
+- **Between words** puts a space or a dot between the words, so the lyrics stay readable.
+- **Big word** shows the word being sung, huge and glowing, in the middle or the lower third of the picture.
 - Works with a photo too: open a photo, **Add a song**, and load the lyrics.
 - **Export video** renders every frame with the right text and saves an MP4 with sound.
 

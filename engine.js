@@ -137,12 +137,12 @@ function createEngine(){
     if(S.autoExp){const h2=new Uint32Array(256);for(let i=0;i<n;i++)h2[(L[i]*255)|0]++;let a=0,med=.5;for(let i=0;i<256;i++){a+=h2[i];if(a>=n/2){med=Math.max(i,1)/255;break}}
       if(med<.42)g0=Math.max(.35,Math.log(.45)/Math.log(med))}
     let ge=g0;if(opt.tone){lev(opt.tone.lo,opt.tone.hi);ge=opt.tone.g}
-    const raw={lo,hi,g:g0},T=new Float32Array(n);
+    const raw={lo,hi,g:g0},T=new Float32Array(n),L0=Float32Array.from(L);
     for(let i=0;i<n;i++)T[i]=ge!==1?Math.pow(L[i],ge):L[i];
     const sh=cl(.25+(S.shadows-15)/100);if(sh>0)for(let i=0;i<n;i++){const v=T[i];T[i]=Math.min(1,v+sh*2.6*v*(1-v)*(1-v))}
     const k=cl(.45+(S.local-25)/100);if(k>0&&cols>=8&&rows>=8){const C=clahe(T,cols,rows,2+k*6,24);for(let i=0;i<n;i++)T[i]=T[i]*(1-k)+C[i]*k}
     for(let i=0;i<n;i++){const o=L[i],t=T[i];if(o<.004){R[i]=G[i]=B[i]=t}else{const f=t/o;R[i]=Math.min(1,R[i]*f);G[i]=Math.min(1,G[i]*f);B[i]=Math.min(1,B[i]*f)}L[i]=t}
-    return {R,G,B,L,raw};
+    return {R,G,B,L,L0,raw};
   }
   function sobel(L,w,h){
     const X=new Float32Array(w*h),Y=new Float32Array(w*h);
@@ -153,12 +153,13 @@ function createEngine(){
   }
 
   /* ---------- Trip: psychedelic effects. S.time (s), S.bass and S.level (0..1, from the music) drive them ---------- */
-  const tripOn=()=>!!S.trip&&(S.tFlow>0||S.tMelt>0||S.tTrail>0||S.tPulse>0||S.tGlow>0);
-  /* melt and breathe: resample the source through a slow liquid wave field, zooming in on bass hits */
+  const tripOn=()=>!!S.trip&&(S.tFlow>0||S.tMelt>0||S.tTrail>0||S.tPulse>0||S.tGlow>0||S.tFocus>0||S.tMood>0||S.tReveal);
+  const REVEAL=2.2;   // seconds the fly-in takes at the start of a video
+  /* melt and breathe: resample the source through a slow liquid wave field, zooming in on bass hits and drum kicks */
   function warp(d,W,H){
-    const a=(S.tMelt||0)/100,p=(S.tPulse||0)/100,t=S.time||0,bass=S.bass||0;
-    if(a<=0&&p*bass<.01)return d;
-    const o=new Uint8ClampedArray(d.length),cx=W/2,cy=H/2,z=1-.08*p*bass-.025*a*(1+Math.sin(t*.9)),ax=a*.04*W,ay=a*.03*H;
+    const a=(S.tMelt||0)/100,p=(S.tPulse||0)/100,t=S.time||0,bass=S.bass||0,kick=S.kick||0;
+    if(a<=0&&p*(bass+kick)<.01)return d;
+    const o=new Uint8ClampedArray(d.length),cx=W/2,cy=H/2,z=1-.05*p*bass-.07*p*kick-.025*a*(1+Math.sin(t*.9)),ax=a*.04*W,ay=a*.03*H;
     const rowX=new Float32Array(H);for(let y=0;y<H;y++){const v=y/H;rowX[y]=ax*Math.sin(v*9.4+t*1.1)+ax*.5*Math.sin(v*23-t*1.9)}
     for(let y=0;y<H;y++){const v=y/H,ry=cy+(y-cy)*z;
       for(let x=0;x<W;x++){const u=x/W;
@@ -168,13 +169,35 @@ function createEngine(){
     return o;
   }
   /* colour flow, beat pulse, lyric glow and trails, applied to a finished grid. st keeps the trail between frames */
-  function fx(G,st){
-    if(!tripOn()){if(st)st.prev=null;return G}
-    const n=G.cols*G.rows,t=S.time||0,fl=(S.tFlow||0)/100,tr=(S.tTrail||0)/100,pu=(S.tPulse||0)/100,gl=(S.tGlow||0)/100;
-    const bass=S.bass||0,lvl=S.level||0,light=S.bg==='light'&&G.kind<2,arrs=[G.fg,G.back].concat(G.bg?[G.bg]:[]);
-    const spd=.04+.22*fl*(.6+.8*lvl),gain=1+pu*bass*.8,flash=gl*Math.max(0,1-(S.lineAge==null?9:S.lineAge)/.9);
-    const hi=S.hi&&G.wlen?S.hi:null,TAU=6.2832;
+  const hsv=h=>{const f=k=>{k=(k+h*6)%6;return 1-Math.max(0,Math.min(k,4-k,1))};return [f(5),f(3),f(1)]};
+  /* song colour: cool blue-purple when quiet, through magenta, to warm orange-red when the song builds */
+  const moodHue=m=>((255+125*m)/360)%1;
+  /* fly-in: every cell starts out showing a letter from far away; the offsets shrink to nothing as the picture assembles */
+  function scatter(G,p){
+    const {cols,rows}=G,n=cols*rows,e=Math.pow(1-p,3),fade=Math.min(1,.15+p*1.4),R=Math.max(cols,rows)*.8*e;
+    const idx=G.idx.slice(),A=[G.fg,G.back],C=A.map(a=>a.slice());
     for(let i=0;i<n;i++){
+      const x=i%cols,y=(i/cols)|0,h1=Math.sin(i*12.9898)*43758.5453,h2=Math.sin(i*78.233)*12543.13,u1=h1-Math.floor(h1),u2=h2-Math.floor(h2);
+      const rad=(.25+.75*u2)*R,sx=Math.round(x+Math.cos(u1*6.2832)*rad),sy=Math.round(y+Math.sin(u1*6.2832)*rad*.6),o=i*4;
+      if(sx<0||sy<0||sx>=cols||sy>=rows){for(const a of A){a[o]=a[o+1]=a[o+2]=0}continue}
+      const j=sy*cols+sx,q=j*4;G.idx[i]=idx[j];
+      for(let k=0;k<2;k++){const a=A[k],c=C[k];a[o]=c[q]*fade;a[o+1]=c[q+1]*fade;a[o+2]=c[q+2]*fade}
+    }
+  }
+  function fx(G,st){
+    if(!tripOn()){if(st)st.prev=null;G.gs=1;return G}
+    const n=G.cols*G.rows,t=S.time||0,fl=(S.tFlow||0)/100,tr=(S.tTrail||0)/100,pu=(S.tPulse||0)/100,gl=(S.tGlow||0)/100;
+    const foc=(S.tFocus||0)/100,md=(S.tMood||0)/100*.55,MC=hsv(moodHue(S.mood==null?.5:S.mood));
+    /* what counts as the subject: the person found in the photo if there is one, otherwise the brighter parts of the picture */
+    const sub=G.subj||G.lum,s0=G.subj?.2:.1,s1=G.subj?.5:.4;
+    const bass=S.bass||0,kick=S.kick||0,lvl=S.level||0,light=S.bg==='light'&&G.kind<2,arrs=[G.fg,G.back].concat(G.bg?[G.bg]:[]);
+    const spd=.04+.22*fl*(.6+.8*lvl),gain=1+pu*(bass*.45+kick*.9),flash=gl*Math.max(0,1-(S.lineAge==null?9:S.lineAge)/.9);
+    const hi=S.hi&&G.wlen?S.hi:null,TAU=6.2832;
+    G.gs=1+pu*kick*.18;          // letters swell a little on each drum hit
+    if(S.tReveal&&S.time!=null&&t<REVEAL&&G.kind<2)scatter(G,Math.max(0,t)/REVEAL);
+    for(let i=0;i<n;i++){
+      let sj=1;if(sub&&foc>0){sj=(sub[i]/255-s0)/s1;sj=sj<0?0:sj>1?1:sj*sj*(3-2*sj)}   // 1 on the subject, 0 on the background
+      const keep=1-foc+foc*sj,dimF=1-foc*(1-sj)*.88;
       const u=(i%G.cols)/G.cols,v=((i/G.cols)|0)/G.rows;
       const th=fl>0?TAU*(t*spd+fl*(.55*Math.sin(u*3.1+t*.37)+.45*Math.sin(v*4.3-t*.29)+.35*Math.sin((u+v)*7-t*.8))+.3*pu*bass):0;
       const c=Math.cos(th),s=Math.sin(th);
@@ -183,12 +206,18 @@ function createEngine(){
             m20=.213-c*.213-s*.787,m21=.715-c*.715+s*.715,m22=.072+c*.928+s*.072;
       const rr=.5+.5*Math.cos(th),rg=.5+.5*Math.cos(th-2.094),rb=.5+.5*Math.cos(th+2.094);
       const lit=hi&&(i%G.wlen)>=hi[0]&&(i%G.wlen)<hi[0]+hi[1];
-      for(let q=0;q<arrs.length;q++){const A=arrs[q],o=i*4;let r=A[o]/255,g=A[o+1]/255,b=A[o+2]/255;
+      for(let q=0;q<arrs.length;q++){const A=arrs[q],o=i*4;let r=A[o]/255,g=A[o+1]/255,b=A[o+2]/255;const y0=.2126*r+.7152*g+.0722*b;
         if(fl>0){const R=r*m00+g*m01+b*m02,Gg=r*m10+g*m11+b*m12,B=r*m20+g*m21+b*m22;r=R;g=Gg;b=B;
           const mx=Math.max(r,g,b),mn=Math.min(r,g,b),grey=mx>.02?1-(mx-mn)/mx:1,k=fl*.6*grey;   // paint colour into grey areas too
           r+=(rr*mx-r)*k;g+=(rg*mx-g)*k;b+=(rb*mx-b)*k}
-        if(!light){const k=gain*(1+flash*.9)*(hi&&q!==1?(lit?1:1.5):1);r*=k;g*=k;b*=k}      // beat pulse, new-line flash, and lift the unsung words a little
-        if(lit&&q!==1){const w=gl*.75;r+=((light?0:1)-r)*w;g+=((light?0:1)-g)*w;b+=((light?0:1)-b)*w}   // the sung word glows white
+        if(md>0){const mx=Math.max(r,g,b);r+=(MC[0]*mx-r)*md;g+=(MC[1]*mx-g)*md;b+=(MC[2]*mx-b)*md}
+        if(fl>0||md>0){   // colour changes hue only: keep each letter as bright as it was, so blues and purples do not darken the picture
+          const y1=.2126*r+.7152*g+.0722*b,mx=Math.max(r,g,b);
+          if(y1>1e-3&&mx>1e-3){const k=Math.min(y0/y1,1/mx);r*=k;g*=k;b*=k;const y2=y1*k;
+            if(y2<y0){const w=Math.min(1,(y0-y2)/Math.max(1e-3,1-y2));r+=(1-r)*w;g+=(1-g)*w;b+=(1-b)*w}}}   // a deep blue cannot reach the brightness: lighten it toward white instead
+        if(!light){const k=gain*(1+flash*.9)*dimF*(hi&&q!==1?(lit?1:1+.5*sj):1);r*=k;g*=k;b*=k}      // beat pulse, new-line flash, dim the background, lift the unsung words a little
+        else if(foc>0){const k=dimF;r=1-(1-r)*k;g=1-(1-g)*k;b=1-(1-b)*k}
+        if(lit&&q!==1){const w=gl*.75*keep;r+=((light?0:1)-r)*w;g+=((light?0:1)-g)*w;b+=((light?0:1)-b)*w}   // the sung word glows white, only on the subject
         A[o]=r*255;A[o+1]=g*255;A[o+2]=b*255}
     }
     if(st&&tr>0&&!light){const key=G.cols+'x'+G.rows+':'+arrs.length,dec=.5+.45*tr;
@@ -198,12 +227,21 @@ function createEngine(){
     return G;
   }
 
+  /* the repeating text as glyph slots. S.wsep (lyrics page) keeps a gap between words, and after the last word */
+  function wordSlots(){
+    const sep=S.wsep||'';let txt=(S.word||'A').trim().replace(/\s+/g,sep);if(sep&&txt)txt+=sep;
+    const w=[...txt].map(c=>AT.slot.get(c)??AT.slot.get('?'));return w.length?w:[AT.slot.get('A')];
+  }
   /* pixels (already sized by dims) → cell grid */
   function build(cols,rows,d,opt){
     opt=opt||{};const video=!!opt.video,mode=S.mode,light=S.bg==='light'&&mode!=='half'&&mode!=='quad',n=cols*rows,es=S.edge/100;
     const G={cols,rows,kind:0,idx:new Uint16Array(n),fg:new Uint8ClampedArray(n*4),bg:null,back:new Uint8ClampedArray(n*4)};
     tintRGB=[1,3,5].map(i=>parseInt((S.tint||'#ff4f9a').slice(i,i+2),16));
-    const [W,H]=dims(mode,cols,rows);if(tripOn())d=warp(d,W,H);
+    const [W,H]=dims(mode,cols,rows);let M=opt.mask||null;if(tripOn()){d=warp(d,W,H);if(M)M=warp(M,W,H)}
+    if(M){const cw=W/cols,ch=H/rows;G.subj=new Uint8Array(n);   // person mask, averaged per cell
+      for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){let a=0,c=0;
+        for(let yy=Math.floor(y*ch),y1=Math.floor((y+1)*ch);yy<y1;yy++)for(let xx=Math.floor(x*cw),x1=Math.floor((x+1)*cw);xx<x1;xx++){a+=M[(yy*W+xx)*4];c++}
+        G.subj[y*cols+x]=c?a/c:0}}
     const P=prep(d,W,H,video,opt);G.stats=P.raw;
     const setBack=(o,r,g,b)=>{G.back[o]=r*255;G.back[o+1]=g*255;G.back[o+2]=b*255;G.back[o+3]=255};
     const put=(a,o,r,g,b)=>{a[o]=r*255;a[o+1]=g*255;a[o+2]=b*255;a[o+3]=255};
@@ -220,7 +258,7 @@ function createEngine(){
           if(e<be-1e-7){be=e;best=m;ar=r/c;ag=g/c;ab=b/c;br=r2/c2;bg=g2/c2;bb=b2/c2}}
         G.idx[i]=best;put(G.fg,i*4,ar,ag,ab);put(G.bg,i*4,br,bg,bb)}
       return G}
-    if(mode==='braille'){G.kind=1;const v=new Float32Array(W*H);
+    if(mode==='braille'){G.kind=1;G.lum=new Uint8Array(n);const v=new Float32Array(W*H);
       for(let i=0;i<W*H;i++)v[i]=light?1-P.L[i]:P.L[i];
       if(es>0){const bl=boxBlur(v,W,H,1);for(let i=0;i<W*H;i++)v[i]+=es*1.5*(v[i]-bl[i])}
       const dm=S.dither==='auto'?(video?'ordered':'diffuse'):S.dither;
@@ -232,11 +270,11 @@ function createEngine(){
       const bits=[[0,0,1],[0,1,2],[0,2,4],[1,0,8],[1,1,16],[1,2,32],[0,3,64],[1,3,128]];
       for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){let m=0,r=0,g=0,b=0,l=0;
         for(const [dx,dy,bit] of bits){const j=(y*4+dy)*W+x*2+dx;if(v[j]>.5)m|=bit;r+=P.R[j];g+=P.G[j];b+=P.B[j];l+=P.L[j]}
-        const i=y*cols+x;G.idx[i]=m;paint(G.fg,i*4,r/8,g/8,b/8,l/8,light,1);setBack(i*4,r/8,g/8,b/8)}
+        const i=y*cols+x;G.idx[i]=m;G.lum[i]=l/8*255;paint(G.fg,i*4,r/8,g/8,b/8,l/8,light,1);setBack(i*4,r/8,g/8,b/8)}
       return G}
     if(mode==='vword'){
       const C=classic(d,cols,rows,W,video,opt);G.stats=C.raw;
-      let word=[...(S.word||'A').replace(/\s+/g,'')].map(c=>AT.slot.get(c)??AT.slot.get('?'));if(!word.length)word=[AT.slot.get('A')];G.wlen=word.length;
+      let word=wordSlots();G.wlen=word.length;G.lum=new Uint8Array(n);
       const lf=Math.min(1,Math.max(0,.35+(S.lift-45)/100));
       for(let i=0;i<n;i++){const r=C.R[i],g=C.G[i],b=C.B[i],l=C.L[i],o=i*4;let cr,cg,cb;
         if(S.colorMode==='full'){
@@ -244,12 +282,13 @@ function createEngine(){
           else{const m=Math.max(r,g,b);if(m<.002){cr=cg=cb=lf*.35}else{const t=(lf*.6+(1-lf*.6)*m)/m;cr=Math.min(1,r*t);cg=Math.min(1,g*t);cb=Math.min(1,b*t)}}}
         else{const t=S.colorMode==='custom'?tintRGB:(light&&S.colorMode==='mono'?[20,20,20]:TINTS[S.colorMode]),f=(light?(.35+.65*(1-l)):(.25+.75*l))/255;cr=t[0]*f;cg=t[1]*f;cb=t[2]*f}
         if(S.hi){const k=i%word.length;if(k<S.hi[0]||k>=S.hi[0]+S.hi[1]){const q=.3;if(light){cr=1-(1-cr)*q;cg=1-(1-cg)*q;cb=1-(1-cb)*q}else{cr*=q;cg*=q;cb*=q}}}
-        G.idx[i]=word[i%word.length];G.fg[o]=cr*255;G.fg[o+1]=cg*255;G.fg[o+2]=cb*255;G.fg[o+3]=255;setBack(o,cr,cg,cb)}
+        G.lum[i]=C.L0[i]*255;G.idx[i]=word[i%word.length];G.fg[o]=cr*255;G.fg[o+1]=cg*255;G.fg[o+2]=cb*255;G.fg[o+3]=255;setBack(o,cr,cg,cb)}
       return G}
     /* glyph modes: a 2x3 sample grid inside every cell */
     const v=new Float32Array(6);let ramp=null,word=null,edgeInfo=null;
     if(mode==='ascii'&&S.chars!=='shape')ramp=rampTable(S.chars==='custom'?(S.custom||' .@'):RAMPS[S.chars]);
-    if(mode==='word'){word=[...(S.word||'A').replace(/\s+/g,'')].map(c=>AT.slot.get(c)??AT.slot.get('?'));if(!word.length)word=[AT.slot.get('A')];G.wlen=word.length}
+    if(mode==='word'){word=wordSlots();G.wlen=word.length}
+    G.lum=new Uint8Array(n);
     if(mode==='edge'){
       const {X,Y}=sobel(boxBlur(boxBlur(P.L,W,H,1),W,H,1),W,H),mag=new Float32Array(n),ori=new Float32Array(n);
       for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){let xx=0,yy=0,xy=0;
@@ -272,7 +311,7 @@ function createEngine(){
       else{let lo=1,hi=0;for(let k=0;k<6;k++){if(v[k]<lo)lo=v[k];if(v[k]>hi)hi=v[k]}
         if(hi-lo<flatThr)slot=flat.T[Math.min(255,Math.max(0,Math.round(m*255)))];
         else{for(let k=0;k<6;k++){const t=mt+(v[k]-mt)*shapeBoost;v[k]=t<0?0:t>1?1:t}slot=shapeSlot(v)}}
-      G.idx[i]=slot;paint(G.fg,i*4,r,g,b,light?1-mt:mt,light,dim);setBack(i*4,r,g,b);
+      G.idx[i]=slot;G.lum[i]=mt*255;paint(G.fg,i*4,r,g,b,light?1-mt:mt,light,dim);setBack(i*4,r,g,b);
     }
     return G;
   }
